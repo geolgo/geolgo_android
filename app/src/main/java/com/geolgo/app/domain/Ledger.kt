@@ -108,6 +108,8 @@ object Defaults {
         // 기본 문자 앱은 토큰이 0이어도 항상 가능해야 한다 (FR-TOK-07)
         "com.samsung.android.messaging", "com.google.android.apps.messaging",
         "com.android.mms", "com.android.messaging",
+        // [WB-5] 제조사 문자 앱 · 연락처 — 기기 기본 문자 앱은 감시 서비스가 Telephony 로 한 번 더 확인한다
+        "com.lge.message", "com.android.contacts", "com.samsung.android.contacts", "com.google.android.contacts",
     )
 
     fun appRules(): List<AppRule> = listOf(

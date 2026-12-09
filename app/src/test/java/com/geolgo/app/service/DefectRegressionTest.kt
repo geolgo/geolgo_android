@@ -171,6 +171,25 @@ class DefectRegressionTest {
         }
     }
 
+    // ───── WB-5 발견 · 보호자 전화번호 ─────
+
+    @Test fun `WB5 보호자_전화번호는_숫자만_저장하고_잘못된_값은_거부한다`() {
+        val s = MemStore().state.value!!
+        assertEquals("01012345678", FamilyCommands.setParentPhone(s, "010-1234-5678").parentPhone)
+        assertEquals("+821012345678", FamilyCommands.setParentPhone(s, "+82 10-1234-5678").parentPhone)
+        assertNull(FamilyCommands.setParentPhone(FamilyCommands.setParentPhone(s, "01012345678"), "  ").parentPhone)
+        for (bad in listOf("1234", "0101234567890123", "010+1234")) {
+            assertTrue(bad, runCatching { FamilyCommands.setParentPhone(s, bad) }.exceptionOrNull() is com.geolgo.app.domain.DomainException)
+        }
+        val saved = FamilyCommands.setParentPhone(s, "010-1234-5678")
+        assertTrue("같은 번호면 저장 생략", FamilyCommands.setParentPhone(saved, "01012345678") === saved)
+    }
+
+    @Test fun `WB5 기본_문자_앱과_연락처는_항상_감시_대상에서_빠진다`() {
+        for (p in listOf("com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms"))
+            assertTrue(p, p in Defaults.ALWAYS_EXCLUDED)
+    }
+
     // ───── P01 · 30초 기준이 큐 대기를 빼고 쟀음 ─────
 
     @Test fun `P01 큐에_들어온_시각부터_제한시간을_재서_모든_판독이_제한시간_안에_끝난다`() = runBlocking {
@@ -244,10 +263,10 @@ class DefectRegressionTest {
         val store = MemStore()
         usageDays(store, 10, 60)
         val s = store.state.value!!
-        // 원본 1분 기록은 오늘·어제(최대 2일 × 60건)만, 나머지는 날짜·앱마다 1건
-        assertTrue("사용 기록 ${s.usage.size}건", s.usage.size <= 2 * 60 + 10)
+        // 원본 1분 기록은 최근 7일(최대 7일 × 60건)만, 나머지는 날짜·앱마다 1건
+        assertTrue("사용 기록 ${s.usage.size}건", s.usage.size <= 7 * 60 + 10)
         assertTrue("차감 거래 ${s.transactions.count { it.txType == TxType.USAGE_DEBIT }}건",
-            s.transactions.count { it.txType == TxType.USAGE_DEBIT } <= 2 * 60 + 10)
+            s.transactions.count { it.txType == TxType.USAGE_DEBIT } <= 7 * 60 + 10)
         // 잔액 = 보관한 원본까지 합친 원장과 같다 (차감 600 = 지급 600 → 기본 토큰만 남음)
         val debited = s.transactions.filter { it.txType == TxType.USAGE_DEBIT }.sumOf { it.amount }
         assertEquals(-600, debited)
@@ -259,11 +278,23 @@ class DefectRegressionTest {
         assertTrue(report.appsByDay.values.all { l -> l.single().seconds == 3_600 })
     }
 
-    @Test fun `S01 이미_합계로_묶은_날의_늦은_배치는_중복_차감하지_않는다`() {
+    @Test fun `S01 7일_안에_늦게_온_오프라인_배치는_지연_정산되고_재전송은_중복_차감하지_않는다`() {
         val store = MemStore()
         usageDays(store, 5, 30)
         val s = store.state.value!!
-        val oldDay = clockNow - 4 * TimeKeys.DAY_MS
+        val bal = LedgerMath.balance(s)
+        val day = clockNow - 4 * TimeKeys.DAY_MS + 3 * 3_600_000L // 4일 전, 아직 원본으로 두는 날
+        val late = FamilyCommands.UsageBatch("b-dev-late4", "com.google.android.youtube", "유튜브", day, day + 60_000, 60, 1)
+        val once = FamilyCommands.recordUsage(s, late)
+        assertEquals(bal - 1, LedgerMath.balance(once)) // 배치에 담긴 토큰 1개 그대로 정산
+        assertTrue(FamilyCommands.recordUsage(once, late) === once)
+    }
+
+    @Test fun `S01 이미_합계로_묶은_날의_늦은_배치는_중복_차감하지_않는다`() {
+        val store = MemStore()
+        usageDays(store, 12, 30)
+        val s = store.state.value!!
+        val oldDay = clockNow - 10 * TimeKeys.DAY_MS
         val late = FamilyCommands.UsageBatch("b-dev-late", "com.google.android.youtube", "유튜브", oldDay, oldDay + 60_000, 60, 1)
         val resend = FamilyCommands.recordUsage(s, late)
         assertTrue(resend === s)
@@ -271,7 +302,7 @@ class DefectRegressionTest {
 
     @Test fun `S01 묶기는_하루에_한_번만_일어난다`() = runBlocking {
         val store = MemStore()
-        usageDays(store, 4, 20)
+        usageDays(store, 10, 20)
         val n = store.updates.get()
         val worker = AsyncJobWorker(store, CountingJudge(), this)
         repeat(100) { worker.tick() } // 같은 시각에 반복 → 추가 트랜잭션 없음

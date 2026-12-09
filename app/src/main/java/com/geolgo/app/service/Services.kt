@@ -285,4 +285,8 @@ class FamilyLinkService(private val store: IFamilyStore, private val ledger: Tok
 
     suspend fun redeemInvite(childName: String): FamilyState =
         ledger.execute { st, _ -> FamilyCommands.linkChild(st, childName) }
+
+    /** 잠금 화면 [보호자 전화] 번호 등록 */
+    suspend fun setParentPhone(phone: String): FamilyState =
+        ledger.execute { st, _ -> FamilyCommands.setParentPhone(st, phone) }
 }

@@ -63,7 +63,7 @@ object FamilyCommands {
     fun recordUsage(s: FamilyState, b: UsageBatch): FamilyState {
         if (s.usage.any { it.id == b.id }) return s
         // [스트레스 S-01] 이미 하루 합계로 묶은 날의 배치는 원래 ID가 없어 중복인지 가릴 수 없다 → 기록·차감하지 않는다.
-        // 묶는 날은 "그저께 이전"뿐이라, 오프라인으로 하루 넘게 밀린 배치만 해당된다.
+        // 묶는 날은 7일 이전뿐이라, 오프라인으로 일주일 넘게 밀린 배치만 해당된다.
         val day = TimeKeys.dayKey(b.startedAt)
         if (s.usage.any { it.isDailyRollup && it.dayKey == day }) return s
         val tokens = b.tokensRequested.coerceIn(0, LedgerMath.balance(s).coerceAtLeast(0))
@@ -396,11 +396,24 @@ object FamilyCommands {
         )
     }
 
+    // ───────────────────────── 보호자 전화번호 (WB-5 발견 · FR-TOK-07) ─────────────────────────
+
+    /** 숫자·+만 남기고 9~15자리면 저장, 빈 값이면 지움 */
+    fun setParentPhone(s: FamilyState, raw: String): FamilyState {
+        val digits = raw.filter { it.isDigit() || it == '+' }
+        val phone = when {
+            digits.isEmpty() -> null
+            digits.count(Char::isDigit) in 9..15 && digits.indexOf('+') <= 0 && digits.count { it == '+' } <= 1 -> digits
+            else -> throw DomainException("전화번호를 확인해 주세요 (숫자 9~15자리)")
+        }
+        return if (phone == s.parentPhone) s else s.copy(parentPhone = phone)
+    }
+
     // ───────────────────────── 사용 기록 하루 합계로 묶기 (스트레스 시험 S-01 · 가족 문서 1MiB 대응) ─────────────────────────
 
     /**
      * 1분 배치마다 사용 기록 1건 + 차감 거래 1건(약 0.5KB)이 가족 문서에 쌓여, 하루 60분 사용으로도 29일째 1MiB에 닿았다.
-     * → 오늘·어제만 1분 단위 원본으로 두고, 그 이전 날은
+     * → 최근 7일(오늘 포함)은 1분 단위 원본으로 두고, 그 이전 날은
      *    · 사용 기록: (날짜, 앱)마다 1건 (사용 시간·토큰 합계) — 자녀 사용 보고서(날짜별·앱별 합계)는 그대로 나온다
      *    · 차감 거래: 날짜마다 1건 (합계) — 원본 거래는 보관함(ledgerArchive)에 그대로 옮긴다
      * 잔액(거래 합계)은 바뀌지 않는다. 기준일이 하루 단위라 하루에 한 번만 실행된다.
@@ -412,7 +425,12 @@ object FamilyCommands {
         val debits: List<TokenTransaction>,
     )
 
-    const val USAGE_RAW_DAYS = 2 // 오늘 + 어제
+    /**
+     * 원본으로 두는 날 수 (오늘 포함). 기준서 UC-07 대안 흐름 3 「재연결 후 지연 정산 · 중복 차감 방지」:
+     * 이 기간 안에 늦게 도착한 오프라인 배치는 원본 ID로 중복을 가려 정상 정산된다.
+     * 7일 = 사용 보고서 기간(7일)과 같아, 보고서가 보는 날은 모두 원본이다.
+     */
+    const val USAGE_RAW_DAYS = 7
 
     fun usageRollupCutoff(now: Long): Long =
         TimeKeys.date(now).minusDays((USAGE_RAW_DAYS - 1).toLong()).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant().toEpochMilli()

@@ -17,6 +17,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.geolgo.app.infra.AppContainer
 import com.geolgo.app.infra.LocalPolicyCache
 
 /**
@@ -100,7 +101,7 @@ object OverlayUi {
             ctx,
             button(ctx, "112 전화", primary = false) { DeviceControl.dial(ctx, "112") },
             button(ctx, "119 전화", primary = false) { DeviceControl.dial(ctx, "119") },
-            button(ctx, "보호자 전화", primary = false) { DeviceControl.dial(ctx, null) },
+            button(ctx, "보호자 전화", primary = false) { DeviceControl.dial(ctx, AppContainer.store.state.value?.parentPhone) },
         )
         card(ctx, title, body, study, close, sos)
     }

@@ -76,10 +76,12 @@ class UsageMonitorService : Service() {
         super.onDestroy()
     }
 
-    /** 제조사별 기본 문자 앱까지 막지 않도록 현재 기본 SMS 앱도 제외한다 (FR-TOK-07) */
+    /** 이 기기의 기본 문자 앱 (제조사마다 다름) — 잠금 중에도 보호자에게 연락할 수 있게 항상 뺀다 (FR-TOK-07) */
+    private val defaultSms: String? by lazy { runCatching { Telephony.Sms.getDefaultSmsPackage(this) }.getOrNull() }
+
     private fun isUnmanaged(pkg: String) =
-        pkg == packageName || pkg in Defaults.ALWAYS_EXCLUDED || pkg.contains("launcher") || pkg.contains("dialer") ||
-            pkg == Telephony.Sms.getDefaultSmsPackage(this)
+        pkg == packageName || pkg in Defaults.ALWAYS_EXCLUDED || pkg == defaultSms ||
+            pkg.contains("launcher") || pkg.contains("dialer")
 
     /** 상태가 바뀔 때만 이유를 남긴다 (매초 찍지 않는다) */
     private fun why(msg: String) = Log.d(TAG, msg)
