@@ -94,6 +94,8 @@ object FamilyCommands {
     fun submitStudy(s: FamilyState, id: String, subject: String, minutes: Int, hasPhoto: Boolean, now: Long): FamilyState {
         if (s.submissions.any { it.id == id }) return s
         if (minutes < 1) throw DomainException("1분 이상 공부해야 인증할 수 있어요")
+        // [재시험 VX-E04b] 입력 상한이 없어 분 × 환산율이 Int 범위를 넘으면 T가 왜곡됐다 → 한 번 인증은 하루(24시간)까지
+        if (minutes > MAX_STUDY_MINUTES) throw DomainException("한 번에 인증할 수 있는 공부 시간은 24시간까지예요")
         val reward = LedgerMath.studyReward(minutes, s.agreement.studyRewardRate)
         val sub = HomeworkSubmission(
             id = id, subject = subject, studyMinutes = minutes, reward = reward, hasPhoto = hasPhoto,
@@ -486,6 +488,8 @@ object FamilyCommands {
             transactions = (existingTx.values + keptTx).sortedBy { it.createdAt },
         )
     }
+
+    const val MAX_STUDY_MINUTES = 24 * 60
 
     const val DAILY_USAGE_PREFIX = "day-"
     const val DAILY_DEBIT_PREFIX = "usage-day-"

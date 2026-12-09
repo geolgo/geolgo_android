@@ -190,6 +190,14 @@ class DefectRegressionTest {
             assertTrue(p, p in Defaults.ALWAYS_EXCLUDED)
     }
 
+    @Test fun `E04b 공부_시간은_24시간까지만_받아_T가_왜곡되지_않는다`() {
+        val s = MemStore().state.value!!
+        val ok = FamilyCommands.submitStudy(s, "hw1", "수학", 1_440, true, clockNow)
+        assertEquals(1_440, ok.submissions.single().studyMinutes)
+        for (bad in listOf(1_441, Int.MAX_VALUE))
+            assertTrue(runCatching { FamilyCommands.submitStudy(s, "hw2", "수학", bad, true, clockNow) }.exceptionOrNull() is com.geolgo.app.domain.DomainException)
+    }
+
     // ───── P01 · 30초 기준이 큐 대기를 빼고 쟀음 ─────
 
     @Test fun `P01 큐에_들어온_시각부터_제한시간을_재서_모든_판독이_제한시간_안에_끝난다`() = runBlocking {

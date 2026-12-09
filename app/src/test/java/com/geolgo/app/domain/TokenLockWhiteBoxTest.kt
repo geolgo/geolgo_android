@@ -15,7 +15,7 @@ import org.junit.Test
  *   잠금 = 약속된 앱 사용 중 ∧ 분당 비용 > 0 ∧ LedgerMath.isBlocked(잔액) ∧ 직전 잠금 후 2초 초과
  *          (H: 제외 앱→null · K: 양쪽 서명 전이면 null) (A·B·C)  (L: 판정 · D·E·F: 잔액 값 · M: 정산 전 잠정 잔액)
  *   잔액 = 서버 잔액 − UsageMeter.pendingTokens()  (아직 정산 안 된 사용분을 반올림해 미리 뺀다)
- * 대상 버전: geolgo/geolgo_android 브랜치 feat/core-6-features main 브랜치 커밋 7a98da8 (2026-12-03 PR #1 머지)
+ * 대상 버전: geolgo/geolgo_android main 브랜치 커밋 7a98da8 (2026-12-03 PR #1 머지)
  *
  * 케이스 번호(WB-5-□□)는 「걸고_화이트박스_테스트케이스_토큰소진잠금_WB-5.md」와 1:1 대응.
  * 커버리지 기준: 분기(결정) 커버리지 + 조건 커버리지 + 경계값 (Ch12 p.53)
