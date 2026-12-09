@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.provider.Telephony
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import android.util.Log
@@ -75,8 +76,10 @@ class UsageMonitorService : Service() {
         super.onDestroy()
     }
 
+    /** 제조사별 기본 문자 앱까지 막지 않도록 현재 기본 SMS 앱도 제외한다 (FR-TOK-07) */
     private fun isUnmanaged(pkg: String) =
-        pkg == packageName || pkg in Defaults.ALWAYS_EXCLUDED || pkg.contains("launcher") || pkg.contains("dialer")
+        pkg == packageName || pkg in Defaults.ALWAYS_EXCLUDED || pkg.contains("launcher") || pkg.contains("dialer") ||
+            pkg == Telephony.Sms.getDefaultSmsPackage(this)
 
     /** 상태가 바뀔 때만 이유를 남긴다 (매초 찍지 않는다) */
     private fun why(msg: String) = Log.d(TAG, msg)

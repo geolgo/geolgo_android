@@ -102,6 +102,9 @@ object Defaults {
         "com.google.android.dialer", "com.samsung.android.dialer", "com.android.emergency",
         "com.sec.android.app.launcher", "com.google.android.apps.nexuslauncher", "com.android.launcher3",
         "com.android.vending", "com.google.android.permissioncontroller", "com.android.permissioncontroller",
+        // 기본 문자 앱은 토큰이 0이어도 항상 가능해야 한다 (FR-TOK-07)
+        "com.samsung.android.messaging", "com.google.android.apps.messaging",
+        "com.android.mms", "com.android.messaging",
     )
 
     fun appRules(): List<AppRule> = listOf(
