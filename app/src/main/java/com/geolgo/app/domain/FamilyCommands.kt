@@ -62,6 +62,10 @@ object FamilyCommands {
      */
     fun recordUsage(s: FamilyState, b: UsageBatch): FamilyState {
         if (s.usage.any { it.id == b.id }) return s
+        // [스트레스 S-01] 이미 하루 합계로 묶은 날의 배치는 원래 ID가 없어 중복인지 가릴 수 없다 → 기록·차감하지 않는다.
+        // 묶는 날은 "그저께 이전"뿐이라, 오프라인으로 하루 넘게 밀린 배치만 해당된다.
+        val day = TimeKeys.dayKey(b.startedAt)
+        if (s.usage.any { it.isDailyRollup && it.dayKey == day }) return s
         val tokens = b.tokensRequested.coerceIn(0, LedgerMath.balance(s).coerceAtLeast(0))
         val key = "use-" + b.id
         val rec = UsageRecord(b.id, b.packageName, b.label, b.startedAt, b.endedAt, b.seconds, tokens,
@@ -391,6 +395,82 @@ object FamilyCommands {
             usage = s.usage.filter { it.startedAt >= c.cutoff },
         )
     }
+
+    // ───────────────────────── 사용 기록 하루 합계로 묶기 (스트레스 시험 S-01 · 가족 문서 1MiB 대응) ─────────────────────────
+
+    /**
+     * 1분 배치마다 사용 기록 1건 + 차감 거래 1건(약 0.5KB)이 가족 문서에 쌓여, 하루 60분 사용으로도 29일째 1MiB에 닿았다.
+     * → 오늘·어제만 1분 단위 원본으로 두고, 그 이전 날은
+     *    · 사용 기록: (날짜, 앱)마다 1건 (사용 시간·토큰 합계) — 자녀 사용 보고서(날짜별·앱별 합계)는 그대로 나온다
+     *    · 차감 거래: 날짜마다 1건 (합계) — 원본 거래는 보관함(ledgerArchive)에 그대로 옮긴다
+     * 잔액(거래 합계)은 바뀌지 않는다. 기준일이 하루 단위라 하루에 한 번만 실행된다.
+     */
+    data class UsageRollup(
+        val archiveKey: String,
+        val cutoff: Long,
+        val records: List<UsageRecord>,
+        val debits: List<TokenTransaction>,
+    )
+
+    const val USAGE_RAW_DAYS = 2 // 오늘 + 어제
+
+    fun usageRollupCutoff(now: Long): Long =
+        TimeKeys.date(now).minusDays((USAGE_RAW_DAYS - 1).toLong()).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant().toEpochMilli()
+
+    fun usageRollupPlan(s: FamilyState, now: Long): UsageRollup? {
+        val cut = usageRollupCutoff(now)
+        val recs = s.usage.filter { it.startedAt < cut && !it.isDailyRollup }
+        val debits = s.transactions.filter {
+            it.txType == TxType.USAGE_DEBIT && it.createdAt < cut && !it.id.startsWith(DAILY_DEBIT_PREFIX)
+        }
+        if (recs.isEmpty() && debits.isEmpty()) return null
+        return UsageRollup("usage-" + TimeKeys.dayKey(cut - 1) + "-" + debits.size, cut, recs, debits)
+    }
+
+    /** 보관함 쓰기가 끝난 뒤에만 실행. 그새 상태가 바뀌었으면 아무것도 안 한다(다음 주기에 다시) */
+    fun applyUsageRollup(s: FamilyState, r: UsageRollup): FamilyState {
+        val recIds = r.records.map { it.id }.toSet()
+        val txIds = r.debits.map { it.id }.toSet()
+        val presentRecs = s.usage.filter { it.id in recIds }
+        val presentTx = s.transactions.filter { it.id in txIds }
+        if (presentRecs.size != recIds.size || presentTx.size != txIds.size) return s
+        if (recIds.isEmpty() && txIds.isEmpty()) return s
+
+        // 사용 기록: (날짜, 앱)마다 1건. 이미 있는 합계 기록이 있으면 더한다
+        val existing = s.usage.filter { it.isDailyRollup }.associateBy { it.id }.toMutableMap()
+        presentRecs.groupBy { it.dayKey to it.packageName }.forEach { (k, l) ->
+            val id = DAILY_USAGE_PREFIX + k.first + "-" + k.second
+            val prev = existing[id]
+            existing[id] = UsageRecord(
+                id = id, packageName = k.second, label = l.first().label,
+                startedAt = minOf(prev?.startedAt ?: Long.MAX_VALUE, l.minOf { it.startedAt }),
+                endedAt = maxOf(prev?.endedAt ?: Long.MIN_VALUE, l.maxOf { it.endedAt }),
+                seconds = (prev?.seconds ?: 0) + l.sumOf { it.seconds },
+                tokens = (prev?.tokens ?: 0) + l.sumOf { it.tokens },
+                dayKey = k.first, txId = null,
+            )
+        }
+        val keptUsage = s.usage.filter { it.id !in recIds && !it.isDailyRollup }
+
+        // 차감 거래: 날짜마다 1건
+        val existingTx = s.transactions.filter { it.id.startsWith(DAILY_DEBIT_PREFIX) }.associateBy { it.id }.toMutableMap()
+        presentTx.groupBy { TimeKeys.dayKey(it.createdAt) }.forEach { (day, l) ->
+            val id = DAILY_DEBIT_PREFIX + day
+            val prev = existingTx[id]
+            val amount = (prev?.amount ?: 0) + l.sumOf { it.amount }
+            existingTx[id] = TokenTransaction(id, TxType.USAGE_DEBIT, amount, "앱 사용 차감 · ${day} 하루 합계",
+                maxOf(prev?.createdAt ?: Long.MIN_VALUE, l.maxOf { it.createdAt }), Role.CHILD, null, null, id)
+        }
+        val keptTx = s.transactions.filter { it.id !in txIds && !it.id.startsWith(DAILY_DEBIT_PREFIX) }
+
+        return s.copy(
+            usage = (existing.values + keptUsage).sortedBy { it.startedAt },
+            transactions = (existingTx.values + keptTx).sortedBy { it.createdAt },
+        )
+    }
+
+    const val DAILY_USAGE_PREFIX = "day-"
+    const val DAILY_DEBIT_PREFIX = "usage-day-"
 
     /** 비동기 워커가 주기적으로 실행하는 묶음 */
     fun housekeeping(s: FamilyState, now: Long): FamilyState = autoPayAllDue(grantDailyBase(s, now), now)

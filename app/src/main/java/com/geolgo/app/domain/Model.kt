@@ -168,6 +168,8 @@ data class UsageRecord(
     val dayKey: String,
     val txId: String? = null,
 ) {
+    /** 그저께 이전 1분 기록을 (날짜, 앱)별로 묶은 합계 기록 (FamilyCommands.applyUsageRollup) */
+    val isDailyRollup: Boolean get() = id.startsWith(FamilyCommands.DAILY_USAGE_PREFIX)
     val minuteAt: Long get() = startedAt
     val chargeTokens: Int get() = tokens
 

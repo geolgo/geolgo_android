@@ -69,8 +69,11 @@ object LedgerMath {
 
     fun studyReward(minutes: Int, rate: Double): Int = floor(minutes * rate).toInt()
 
-    /** 선지급 A = T ÷ 2, 올림 (예: T = 31 → A = 16, 승인 시 +15) */
-    fun advanceOf(reward: Int): Int = (reward + 1) / 2
+    /**
+     * 선지급 A = T ÷ 2, 올림 (예: T = 31 → A = 16, 승인 시 +15).
+     * [E04 수정] `(T + 1) / 2` 는 T = Int.MAX_VALUE 에서 오버플로해 음수가 됐다 → 나눈 뒤 나머지를 더한다.
+     */
+    fun advanceOf(reward: Int): Int = reward / 2 + reward % 2
 }
 
 /** 서명 기록 만들기 — signatureHash = SHA-256(역할|약정 내용|시각|서명 이미지) */
