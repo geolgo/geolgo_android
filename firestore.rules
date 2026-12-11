@@ -1,0 +1,48 @@
+rules_version = '2';
+// 걸고 Firestore 보안 규칙 — 1단계 (로그인 없이 적용 가능한 최소 규칙)
+//
+// [보안 시험 결과] 테스트 모드(allow read, write: if true)에서는 API 키만 있으면
+//   · families 컬렉션 전체를 목록으로 읽고(모든 가족 데이터 노출)
+//   · invites 컬렉션 전체를 목록으로 읽어 초대 코드를 모두 얻을 수 있었다.
+//
+// 이 규칙은 앱 코드를 바꾸지 않고 다음을 막는다.
+//   1) 컬렉션 "목록 조회"(list) 금지 → 문서 ID(가족 ID 20자, 초대 코드)를 모르면 아무것도 못 읽는다
+//   2) 문서 삭제 금지
+//   3) 초대 코드 문서는 만들기만 가능, 덮어쓰기·수정 금지 (다른 가족으로 바꿔치기 방지)
+//
+// 한계: 가족 ID를 아는 사람은 그 가족 문서를 읽고 쓸 수 있다.
+//   2단계(후속): Firebase Auth(익명 로그인) + 가족 구성원 uid 목록으로 "가족 구성원만" 허용.
+//
+// 적용: Firebase 콘솔 → Firestore Database → 규칙 탭에 붙여 넣고 [게시]
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /families/{familyId} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if true;
+      allow delete: if false;
+
+      // 사진 · 보관함 · 앱 아이콘 (하위 컬렉션)
+      match /{sub}/{docId} {
+        allow get: if true;
+        allow list: if false;
+        allow create, update: if true;
+        allow delete: if false;
+      }
+    }
+
+    match /invites/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.resource.data.keys().hasOnly(['familyId'])
+                    && request.resource.data.familyId is string;
+      allow update, delete: if false;
+    }
+
+    // 그 밖의 경로는 모두 거부
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

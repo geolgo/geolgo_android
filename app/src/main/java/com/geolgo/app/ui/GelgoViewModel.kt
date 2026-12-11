@@ -352,6 +352,10 @@ class GelgoViewModel(app: Application) : AndroidViewModel(app) {
 
     // ───────────── 구독 (UC-10, 결제는 가짜) ─────────────
 
+    fun setParentPhone(phone: String) = run("보호자 전화번호를 저장했어요") {
+        AppContainer.familyLink.setParentPhone(phone)
+    }
+
     fun setPlan(plan: Plan) = run("구독 상태를 바꿨어요") {
         AppContainer.subscription.purchase(plan) ?: throw DomainException("결제를 확인하지 못했어요. 이전 상태를 유지해요")
     }

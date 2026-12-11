@@ -135,7 +135,7 @@ class LockActivity : ComponentActivity() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EmergencyBtn(Modifier.weight(1f), Icons.Rounded.Call, "112") { DeviceControl.dial(this@LockActivity, "112") }
                 EmergencyBtn(Modifier.weight(1f), Icons.Rounded.LocalHospital, "119") { DeviceControl.dial(this@LockActivity, "119") }
-                EmergencyBtn(Modifier.weight(1f), Icons.Rounded.Favorite, st?.parentName ?: "보호자") { DeviceControl.dial(this@LockActivity, null) }
+                EmergencyBtn(Modifier.weight(1f), Icons.Rounded.Favorite, st?.parentName ?: "보호자") { DeviceControl.dial(this@LockActivity, st?.parentPhone) }
             }
         }
     }

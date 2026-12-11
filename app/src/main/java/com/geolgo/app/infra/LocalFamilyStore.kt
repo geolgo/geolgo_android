@@ -84,6 +84,11 @@ class LocalFamilyStore(context: Context) : IFamilyStore {
     }
 }
 
+/**
+ * 초대 코드 6자리. [보안 시험] 예전에는 kotlin.random(예측 가능한 의사난수)이었다
+ * → 암호학적 난수(SecureRandom)로 바꾼다. 자릿수(6자리 숫자, 90만 가지)는 화면·안내문과 맞춰 그대로 둔다.
+ */
 object InviteCodes {
-    fun random(): String = (100000..999999).random().toString()
+    private val rng = java.security.SecureRandom()
+    fun random(): String = (100000 + rng.nextInt(900000)).toString()
 }

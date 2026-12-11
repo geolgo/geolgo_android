@@ -16,6 +16,7 @@ import com.geolgo.app.domain.LedgerMath
 import com.geolgo.app.domain.OsResult
 import com.geolgo.app.domain.Plan
 import com.geolgo.app.domain.ReviewMode
+import com.geolgo.app.domain.SubmissionStatus
 import com.geolgo.app.domain.Role
 import com.geolgo.app.domain.TimeKeys
 import com.geolgo.app.domain.TokenLedger
@@ -132,29 +133,40 @@ class UsageQueryService(private val ledger: TokenLedger) {
 class HomeworkService(private val ledger: TokenLedger, private val worker: AsyncJobWorker?, private val push: IPushSender) {
     /** submitHomework(id, images): T 고정 «create» → requestReview → (AI면) 워커 큐 */
     suspend fun submitHomework(id: String, subject: String, minutes: Int, hasPhoto: Boolean, onAiDone: (AiResult) -> Unit = {}): HomeworkSubmission {
-        val s = ledger.execute { st, now -> FamilyCommands.submitStudy(st, id, subject, minutes, hasPhoto, now) }
+        var created = false
+        val s = ledger.execute { st, now -> FamilyCommands.submitStudy(st, id, subject, minutes, hasPhoto, now).also { created = it !== st } }
         val sub = s.submissions.first { it.id == id }
-        afterSubmit(sub, onAiDone)
+        afterSubmit(sub, created, onAiDone)
         return sub
     }
 
     /** 교체: 부모 확인 대기 중 새 사진 → 이전 제출 교체됨 + −A 회수 (D-176) */
     suspend fun replaceHomework(oldId: String, newId: String, hasPhoto: Boolean, onAiDone: (AiResult) -> Unit = {}): HomeworkSubmission {
-        val s = ledger.execute { st, now -> FamilyCommands.replaceSubmission(st, oldId, newId, hasPhoto, now) }
+        var created = false
+        val s = ledger.execute { st, now -> FamilyCommands.replaceSubmission(st, oldId, newId, hasPhoto, now).also { created = it !== st } }
         val sub = s.submissions.first { it.id == newId }
-        afterSubmit(sub, onAiDone)
+        afterSubmit(sub, created, onAiDone)
         return sub
     }
 
-    private fun afterSubmit(sub: HomeworkSubmission, onAiDone: (AiResult) -> Unit) {
-        if (sub.reviewMode == ReviewMode.AI) worker?.enqueue(AsyncJobWorker.WorkerJob.AiReview(sub.id, sub.subject), onAiDone)
-        else push.send(Role.PARENT, "공부 인증이 왔어요. 확인해 주세요")
+    /**
+     * [D02] 같은 제출을 다시 보내면(이미 승인·반려된 건 포함) 도메인은 기존 상태를 그대로 돌려준다.
+     * 예전에는 reviewMode == AI 만 보고 다시 큐에 넣어 AI를 또 불렀다 → "AI 판독 중"일 때만 큐에 넣고,
+     * 부모 알림은 이번에 새로 만들어진 제출에만 보낸다.
+     */
+    private fun afterSubmit(sub: HomeworkSubmission, created: Boolean, onAiDone: (AiResult) -> Unit) {
+        when {
+            sub.status == SubmissionStatus.AI_CHECKING -> worker?.enqueue(AsyncJobWorker.WorkerJob.AiReview(sub.id, sub.subject), onAiDone)
+            created && sub.waitingForParent -> push.send(Role.PARENT, "공부 인증이 왔어요. 확인해 주세요")
+        }
     }
 
     /** recordParentDecision(id, decision) — 반려는 사유 필수 */
     suspend fun recordParentDecision(id: String, decision: Decision, reason: String? = null): FamilyState {
-        val s = ledger.execute { st, now -> FamilyCommands.recordParentDecision(st, id, decision, reason, now) }
-        push.send(Role.CHILD, if (decision == Decision.APPROVE) "공부 인증이 승인됐어요" else "공부 인증이 반려됐어요")
+        var changed = false
+        val s = ledger.execute { st, now -> FamilyCommands.recordParentDecision(st, id, decision, reason, now).also { changed = it !== st } }
+        // [D03] 실제로 상태가 바뀐(커밋된) 결정만 알린다. 이미 승인된 건에 반려를 눌러도(무시됨) 반려 알림이 가지 않는다
+        if (changed) push.send(Role.CHILD, if (decision == Decision.APPROVE) "공부 인증이 승인됐어요" else "공부 인증이 반려됐어요")
         return s
     }
 }
@@ -228,8 +240,9 @@ class RewardService(private val ledger: TokenLedger, private val push: IPushSend
 
     /** 부모 [거부] — postOnce(+가격 환불, key) */
     suspend fun refuse(id: String): FamilyState {
-        val s = ledger.execute { st, now -> FamilyCommands.refuseRedemption(st, id, now) }
-        push.send(Role.CHILD, "보상을 줄 수 없어서 토큰을 돌려줬어요")
+        var changed = false
+        val s = ledger.execute { st, now -> FamilyCommands.refuseRedemption(st, id, now).also { changed = it !== st } }
+        if (changed) push.send(Role.CHILD, "보상을 줄 수 없어서 토큰을 돌려줬어요") // D03과 같은 유형: 이미 처리된 건은 알리지 않음
         return s
     }
 }
@@ -272,4 +285,8 @@ class FamilyLinkService(private val store: IFamilyStore, private val ledger: Tok
 
     suspend fun redeemInvite(childName: String): FamilyState =
         ledger.execute { st, _ -> FamilyCommands.linkChild(st, childName) }
+
+    /** 잠금 화면 [보호자 전화] 번호 등록 */
+    suspend fun setParentPhone(phone: String): FamilyState =
+        ledger.execute { st, _ -> FamilyCommands.setParentPhone(st, phone) }
 }

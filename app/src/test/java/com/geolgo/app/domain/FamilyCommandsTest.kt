@@ -149,7 +149,7 @@ class FamilyCommandsTest {
     // ───── 기능 3 · 공부 인증 ─────
 
     @Test fun `3-1 3-4 T는_제출_시점에_고정되고_같은_제출은_1건`() {
-        var s = FamilyCommands.submitStudy(fresh(), "hw1", "수학", 30, true, t0)
+        var s = FamilyCommands.submitStudy(signedFresh(), "hw1", "수학", 30, true, t0)
         assertSame(s, FamilyCommands.submitStudy(s, "hw1", "수학", 30, true, t0))
         val draft = s.agreement.copy(studyRewardRate = 2.0)
         s = FamilyCommands.proposeAgreement(s, Role.PARENT, draft, null, t0)
@@ -336,5 +336,12 @@ class FamilyCommandsTest {
         assertEquals(TxType.CARRY_OVER, c.transactions.first().txType)
         assertEquals(2, c.transactions.size)
         assertSame(c, FamilyCommands.applyCompaction(c, plan)) // 두 번 적용 없음
+    }
+
+    @Test fun `FR-TOK-07 기본 문자 앱은 감시 제외 목록에 있다`() {
+        listOf(
+            "com.samsung.android.messaging", "com.google.android.apps.messaging",
+            "com.android.mms", "com.android.messaging",
+        ).forEach { assertTrue(it, it in Defaults.ALWAYS_EXCLUDED) }
     }
 }

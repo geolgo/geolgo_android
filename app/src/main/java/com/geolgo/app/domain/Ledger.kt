@@ -69,8 +69,11 @@ object LedgerMath {
 
     fun studyReward(minutes: Int, rate: Double): Int = floor(minutes * rate).toInt()
 
-    /** 선지급 A = T ÷ 2, 올림 (예: T = 31 → A = 16, 승인 시 +15) */
-    fun advanceOf(reward: Int): Int = (reward + 1) / 2
+    /**
+     * 선지급 A = T ÷ 2, 올림 (예: T = 31 → A = 16, 승인 시 +15).
+     * [E04 수정] `(T + 1) / 2` 는 T = Int.MAX_VALUE 에서 오버플로해 음수가 됐다 → 나눈 뒤 나머지를 더한다.
+     */
+    fun advanceOf(reward: Int): Int = reward / 2 + reward % 2
 }
 
 /** 서명 기록 만들기 — signatureHash = SHA-256(역할|약정 내용|시각|서명 이미지) */
@@ -102,6 +105,11 @@ object Defaults {
         "com.google.android.dialer", "com.samsung.android.dialer", "com.android.emergency",
         "com.sec.android.app.launcher", "com.google.android.apps.nexuslauncher", "com.android.launcher3",
         "com.android.vending", "com.google.android.permissioncontroller", "com.android.permissioncontroller",
+        // 기본 문자 앱은 토큰이 0이어도 항상 가능해야 한다 (FR-TOK-07)
+        "com.samsung.android.messaging", "com.google.android.apps.messaging",
+        "com.android.mms", "com.android.messaging",
+        // [WB-5] 제조사 문자 앱 · 연락처 — 기기 기본 문자 앱은 감시 서비스가 Telephony 로 한 번 더 확인한다
+        "com.lge.message", "com.android.contacts", "com.samsung.android.contacts", "com.google.android.contacts",
     )
 
     fun appRules(): List<AppRule> = listOf(

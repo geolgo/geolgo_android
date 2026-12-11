@@ -168,6 +168,8 @@ data class UsageRecord(
     val dayKey: String,
     val txId: String? = null,
 ) {
+    /** 그저께 이전 1분 기록을 (날짜, 앱)별로 묶은 합계 기록 (FamilyCommands.applyUsageRollup) */
+    val isDailyRollup: Boolean get() = id.startsWith(FamilyCommands.DAILY_USAGE_PREFIX)
     val minuteAt: Long get() = startedAt
     val chargeTokens: Int get() = tokens
 
@@ -356,6 +358,8 @@ data class FamilyState(
     val revision: Long = 0,
     val parentName: String,
     val childName: String,
+    /** 잠금 화면 [보호자 전화] 번호 (FR-TOK-07 · 기준 5-5). 없으면 다이얼만 연다 */
+    val parentPhone: String? = null,
     val inviteCode: String,
     val childLinked: Boolean,
     val createdAt: Long,

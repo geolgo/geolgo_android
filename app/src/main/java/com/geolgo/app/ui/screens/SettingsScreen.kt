@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -79,6 +82,21 @@ fun SettingsScreen(vm: GelgoViewModel, s: FamilyState, role: Role, onClose: () -
             InfoRow("가족", s.familyId.take(12))
             if (role == Role.PARENT || !vm.isFirebase) InfoRow("초대 코드", s.inviteCode)
             InfoRow("자녀폰 연결", if (s.childLinked) "연결됨" else "연결 전")
+        }
+
+        // 잠금 화면 [보호자 전화] 버튼이 거는 번호 (FR-TOK-07)
+        if (role == Role.PARENT) {
+            SectionTitle("보호자 전화번호", "잠금 화면에서 자녀가 바로 걸 수 있어요")
+            GCard {
+                var phone by remember(s.parentPhone) { mutableStateOf(s.parentPhone ?: "") }
+                OutlinedTextField(phone, { v -> phone = v.filter { it.isDigit() || it == '+' || it == '-' }.take(20) },
+                    label = { Text("예: 010-1234-5678") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                GButton("저장", { vm.setParentPhone(phone) }, Modifier.fillMaxWidth(), small = true,
+                    enabled = phone.filter(Char::isDigit) != (s.parentPhone ?: "").filter(Char::isDigit))
+                if (s.parentPhone == null) Text("번호가 없으면 잠금 화면에서 전화 앱만 열려요", style = GText.tiny, modifier = Modifier.padding(top = 6.dp))
+            }
         }
 
         if (vm.demoEnabled || !vm.isFirebase) {
